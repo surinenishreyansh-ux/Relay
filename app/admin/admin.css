@@ -1,0 +1,19 @@
+.admin .stat {
+  max-height: 250px;
+  overflow: auto;
+}
+.stat .row {
+  border-top: 1px solid var(--border);
+  padding: 7px 0;
+}
+.admin .row input,
+.admin .row select {
+  flex: 1;
+  min-width: 180px;
+}
+.admin fieldset {
+  min-width: 0;
+}
+.admin [role="alert"] {
+  color: #ab3520;
+}

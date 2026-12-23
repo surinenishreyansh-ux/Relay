@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: relay-early-access
+    runtime: node
+    repo: https://github.com/surinenishreyansh-ux/Relay
+    branch: prelaunch
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node --max-old-space-size=256 start.js
+    healthCheckPath: /health
+    envVars:
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: NODE_VERSION
+        value: "24.14.1"
+      - key: RELAY_MODE
+        value: prelaunch
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false

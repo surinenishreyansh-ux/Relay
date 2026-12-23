@@ -1,0 +1,35 @@
+{
+  "names": [
+    "WhatsApp AI Automation",
+    "AI Voice Calling Automation",
+    "Email Automation",
+    "Lead Generation Automation",
+    "Customer Support Automation",
+    "Appointment Booking Automation",
+    "Sales and Follow-up Automation",
+    "Social Media Automation",
+    "Custom AI Automation"
+  ],
+  "categories": [
+    "Dental clinic",
+    "Healthcare",
+    "Salon and spa",
+    "Restaurant",
+    "Retail",
+    "Real estate",
+    "Education",
+    "Gym and fitness",
+    "E-commerce",
+    "Professional services",
+    "Other"
+  ],
+  "statuses": [
+    "Waiting",
+    "Contacted",
+    "Interested",
+    "Pilot selected",
+    "Invited",
+    "Converted",
+    "Archived"
+  ]
+}

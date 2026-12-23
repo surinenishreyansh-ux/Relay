@@ -1,0 +1,14 @@
+.env
+
+.env*
+!.env.example
+.next/
+node_modules/
+*.sqlite*
+prototype.zip
+*.log
+.next-dev/
+*.tsbuildinfo
+test-*.png
+preview.png
+COST-AUDIT.md

@@ -1,0 +1,353 @@
+html:has(.launch) {
+  scroll-behavior: smooth;
+}
+.launch {
+  overflow: clip;
+}
+.launch .top a:last-child {
+  display: block;
+}
+.launch .tag {
+  background: var(--soft);
+  border: 1px solid var(--border);
+  color: var(--primary);
+  gap: 9px;
+}
+.launch .tag i {
+  height: 7px;
+  width: 7px;
+  background: var(--orange);
+  box-shadow: 0 0 0 4px #ff6f2517;
+  border-radius: 50%;
+}
+.launch .hero {
+  padding: 62px 0 75px;
+}
+.launch .hero h1 {
+  font-size: clamp(52px, 5.15vw, 73px);
+  line-height: 1.015;
+  letter-spacing: -0.068em;
+}
+.launch .hero em {
+  font-size: 1.14em;
+}
+.launch .hero p {
+  max-width: 485px;
+  font-size: clamp(17px, 1.32vw, 19px);
+}
+.launch .hero .actions {
+  margin-top: 25px;
+}
+.launch .illustration {
+  position: relative;
+}
+.watch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: center;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 590;
+  padding: 10px;
+}
+.eyebrow {
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 670;
+  letter-spacing: 0.13em;
+  color: var(--primary);
+  margin-bottom: 16px;
+}
+.launch .blockspace,
+.stage {
+  padding-block: 84px;
+}
+.launch h2 {
+  font-size: clamp(32px, 3.4vw, 48px);
+  letter-spacing: -0.055em;
+}
+.stage {
+  display: grid;
+  grid-template-columns: 42% 49%;
+  gap: 9%;
+  align-items: center;
+}
+.stage .btn {
+  margin-top: 22px;
+}
+.screen {
+  box-shadow: 0 20px 50px #0d391511;
+  border-radius: 22px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.screen > .row {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+}
+.chat {
+  padding: 20px 26px 30px;
+  min-height: 305px;
+}
+.chat small {
+  text-align: center;
+}
+.chat > div:not(.choices) {
+  border-radius: 16px 16px 16px 2px;
+  padding: 12px 17px;
+  max-width: 88%;
+  margin-block: 16px;
+  background: var(--soft);
+  width: fit-content;
+  animation: arrive 0.3s ease-out;
+}
+.chat .out.out {
+  background: var(--primary) !important;
+  color: var(--invert);
+  margin-left: auto;
+  border-radius: 16px 16px 2px 16px !important;
+}
+.choices {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.choices button {
+  border: 1px solid var(--border);
+  border-radius: 25px;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+.choices button:hover {
+  background: var(--soft);
+}
+.launch .card {
+  padding: 24px;
+}
+.launch .card details {
+  margin-top: auto;
+  padding: 10px 0 16px;
+  width: 100%;
+  color: var(--muted);
+  font-size: 13px;
+}
+.launch .card > .row:last-child {
+  padding-top: 12px;
+}
+.launch .line {
+  min-height: 42px;
+}
+.forest {
+  background: #073f30;
+  color: #f5faf4;
+}
+.forest p,
+.forest .eyebrow {
+  color: #c7ddd3;
+}
+.forest strong {
+  color: #ff9a61;
+}
+.reason {
+  display: flex;
+  gap: 20px;
+  margin-top: 28px;
+}
+.reason svg {
+  color: var(--primary);
+  flex: none;
+}
+.reason h3 {
+  margin: 0;
+}
+.industry {
+  width: 100%;
+  padding-block: 15px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 560;
+}
+.launch footer {
+  padding-bottom: calc(44px + env(safe-area-inset-bottom));
+}
+.launch dialog {
+  padding: 32px;
+  color: var(--fg);
+  background: var(--panel);
+  border-radius: 18px;
+  width: min(90%, 550px);
+}
+.launch dialog::backdrop {
+  background: #092d24aa;
+}
+#waitlist fieldset {
+  min-width: 0;
+}
+#waitlist label {
+  margin: 0 0 14px;
+  min-width: 0;
+}
+#waitlist .pair,
+.interests {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+#waitlist .phone label:last-child {
+  flex: 1;
+}
+#waitlist .phone select {
+  width: 126px;
+}
+.tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 450;
+  cursor: pointer;
+}
+.tick input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: #085139;
+}
+.interests {
+  margin-top: 16px;
+}
+#waitlist details {
+  margin-bottom: 20px;
+  padding-top: 6px;
+}
+#waitlist summary {
+  margin-bottom: 10px;
+}
+#waitlist .trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+}
+[role="alert"] {
+  color: #c4512a;
+  font-weight: 590;
+}
+@keyframes arrive {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+@media (max-width: 900px) {
+  .launch .hero h1 {
+    font-size: 6.15vw;
+  }
+  .launch .hero .actions {
+    gap: 6px;
+  }
+  .launch .hero .btn {
+    font-size: 12px;
+    padding: 0 10px;
+  }
+  .launch .card .line {
+    font-size: 12px;
+  }
+  .launch .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stage {
+    grid-template-columns: 44% 52%;
+    gap: 4%;
+  }
+  .launch .network {
+    margin: auto;
+    width: 98%;
+  }
+}
+@media (max-width: 740px) {
+  .launch header .btn {
+    display: flex;
+    font-size: 12px;
+    min-height: 38px;
+    padding-inline: 12px;
+    gap: 5px;
+  }
+  .launch header .btn svg {
+    display: none;
+  }
+  .launch .tools {
+    gap: 8px;
+  }
+  .launch .hero {
+    padding: 39px 0 30px;
+    gap: 18px;
+  }
+  .launch .hero h1 {
+    font-size: clamp(43px, 11.45vw, 65px);
+    line-height: 1.025;
+  }
+  .launch .hero p {
+    font-size: 16px;
+  }
+  .launch .hero .btn {
+    font-size: 13px;
+    padding-inline: 11px;
+    gap: 6px;
+  }
+  .launch .cards,
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .launch .blockspace,
+  .stage {
+    padding-block: 50px;
+  }
+  .launch .split {
+    gap: 28px;
+  }
+  .chat {
+    padding: 14px;
+  }
+  .launch .card .line {
+    font-size: 14px;
+  }
+  .launch .network {
+    width: 96%;
+  }
+  .watch {
+    font-size: 13px;
+  }
+  .interests .tick {
+    font-size: 13px;
+  }
+  .launch .card {
+    padding: 20px;
+  }
+  .launch .top.show {
+    z-index: 10;
+  }
+}
+@media (max-width: 385px) {
+  .launch .hero .btn {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .launch header .wrap {
+    width: 93%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.launch) {
+    scroll-behavior: auto;
+  }
+  .chat > div {
+    animation: none !important;
+  }
+}
+#waitlist:not(:has(.split, .panel)) {
+  min-height: 100svh;
+}
