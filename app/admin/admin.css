@@ -17,3 +17,21 @@
 .admin [role="alert"] {
   color: #ab3520;
 }
+
+.admin .batch-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.admin .batch-row input {
+  width: 20px;
+  flex: none;
+  accent-color: var(--primary);
+}
+.admin .batch-row .entry {
+  min-width: 0;
+}
+.admin form.row {
+  flex-wrap: wrap;
+}

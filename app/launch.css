@@ -189,43 +189,6 @@ html:has(.launch) {
   margin: 0 0 14px;
   min-width: 0;
 }
-#waitlist .pair,
-.interests {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 12px;
-}
-#waitlist .phone label:last-child {
-  flex: 1;
-}
-#waitlist .phone select {
-  width: 126px;
-}
-.tick {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  font-weight: 450;
-  cursor: pointer;
-}
-.tick input {
-  width: 18px;
-  height: 18px;
-  min-height: 0;
-  margin: 2px 0 0;
-  flex: none;
-  accent-color: #085139;
-}
-.interests {
-  margin-top: 16px;
-}
-#waitlist details {
-  margin-bottom: 20px;
-  padding-top: 6px;
-}
-#waitlist summary {
-  margin-bottom: 10px;
-}
 #waitlist .trap {
   position: absolute;
   left: -10000px;
@@ -321,9 +284,7 @@ html:has(.launch) {
   .watch {
     font-size: 13px;
   }
-  .interests .tick {
-    font-size: 13px;
-  }
+
   .launch .card {
     padding: 20px;
   }
@@ -348,6 +309,41 @@ html:has(.launch) {
     animation: none !important;
   }
 }
-#waitlist:not(:has(.split, .panel)) {
-  min-height: 100svh;
+
+#waitlist {
+  min-width: 0;
+  scroll-margin-top: 95px;
+}
+#waitlist .panel {
+  max-width: 480px;
+  margin-inline: auto;
+}
+#waitlist fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+#waitlist small {
+  display: block;
+  line-height: 1.55;
+  margin-top: 14px;
+}
+#waitlist .panel p {
+  font-size: 15px;
+  margin: 14px 0;
+}
+#waitlist select {
+  text-overflow: ellipsis;
+}
+#waitlist {
+  padding-bottom: 64px;
+}
+@media (max-width: 740px) {
+  .launch #waitlist .btn {
+    font-size: 15px;
+  }
+}
+
+.launch #waitlist form .btn {
+  width: 100%;
 }

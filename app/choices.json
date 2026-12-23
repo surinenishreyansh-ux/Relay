@@ -23,6 +23,7 @@
     "Professional services",
     "Other"
   ],
+  "lifecycle": ["pending", "confirmed", "invited", "activated"],
   "statuses": [
     "Waiting",
     "Contacted",

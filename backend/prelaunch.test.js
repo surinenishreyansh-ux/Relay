@@ -129,7 +129,7 @@ test("provider errors never issue numbers, duplicate privacy and authorized admi
         });
       }
       if (opt.method === "PATCH") {
-        assert.equal(body.status, "Invited");
+        assert.equal(body.crm_status, "Invited");
         return Response.json([{ id }]);
       }
       throw Error();
@@ -160,4 +160,86 @@ test("provider errors never issue numbers, duplicate privacy and authorized admi
   assert.equal((await run("export", {})).status, 403);
   await run("logout", {});
   assert.equal((await run("report", {})).status, 401);
+});
+
+test("minimal signup validation and CSV formula escaping", () => {
+  const email = "name@example.invalid";
+  assert.equal(normalize({ email }).use_case, null);
+  for (const input of [
+    { website: "spam" },
+    { use_case: "bad" },
+    { utm_campaign: "x".repeat(101) },
+    { email: "a@" },
+  ])
+    assert.throws(() => normalize({ email, ...input }));
+  for (const prefix of ["=", "+", "-", "@"])
+    assert.ok(
+      csvCell("  " + prefix + "test").startsWith('"' + String.fromCharCode(39)),
+    );
+  assert.equal(csvCell('a,"b"'), '"a,""b"""');
+});
+test("guarded batch uses fresh token digests, filtered export and explicit redemption", async (t) => {
+  const id = crypto.randomUUID(),
+    ids = [id, crypto.randomUUID()];
+  let batch, filter;
+  const post = await client(
+    t,
+    {
+      SUPABASE_URL: "https://example.invalid",
+      SUPABASE_SECRET_KEY: "private",
+      SUPABASE_PUBLISHABLE_KEY: "public",
+    },
+    async (url, opt) => {
+      const body = opt.body && JSON.parse(opt.body);
+      if (url.includes("token?"))
+        return Response.json({ access_token: "mock" });
+      if (url.includes("/user"))
+        return Response.json({ id, email_confirmed_at: "now" });
+      if (url.includes("relay_admins")) return Response.json([{ user_id: id }]);
+      if (url.includes("relay_report")) {
+        filter = body;
+        return Response.json({ rows: [], matched: 0 });
+      }
+      if (url.includes("relay_invite")) {
+        batch = body.batch;
+        return Response.json(
+          ids.map((id, i) => ({ id, email: i + "@example.invalid" })),
+        );
+      }
+      if (url.includes("relay_redeem"))
+        return Response.json(body.digest === batch[0].digest);
+      throw Error();
+    },
+  );
+  assert.equal((await post("/api/admin/invite", { ids })).status, 401);
+  const cookie = (await post("/api/admin/login", b)).headers
+    .get("set-cookie")
+    .split(";")[0];
+  assert.equal(
+    (await post("/api/admin/invite", { ids: [id, id] }, cookie)).status,
+    400,
+  );
+  const { links } = await (
+    await post("/api/admin/invite", { ids }, cookie)
+  ).json();
+  assert.equal(links.length, 2);
+  assert.notEqual(batch[0].digest, batch[1].digest);
+  const token = links[0].url.split("/").pop();
+  assert.equal(
+    batch[0].digest,
+    require("node:crypto").createHash("sha256").update(token).digest("hex"),
+  );
+  assert.equal((await post("/api/invite/redeem", { token })).status, 200);
+  assert.equal(
+    (await post("/api/invite/redeem", { token: "z".repeat(43) })).status,
+    410,
+  );
+  await post(
+    "/api/admin/export",
+    { status: "invited", use_case: "Email Automation", referral_count: 3 },
+    cookie,
+  );
+  assert.equal(filter.lifecycle, "invited");
+  assert.equal(filter.purpose, "Email Automation");
+  assert.equal(filter.min_refs, 3);
 });

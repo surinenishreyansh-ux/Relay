@@ -21,10 +21,25 @@ const { chromium } = require("playwright"),
     });
     const url = "http://localhost:3000";
     const click = (s) => p.locator(s).first().click();
-    await p.goto(url + "/?ref=533b5236-180e-4474-b577-e71516194138");
+    await p.addInitScript(() =>
+      window.addEventListener(
+        "relay:analytics",
+        (e) =>
+          (sessionStorage.events =
+            (sessionStorage.events || "") + e.detail.event + ","),
+      ),
+    );
+    await p.goto(
+      url + "/?utm_source=campaign&ref=533b5236-180e-4474-b577-e71516194138",
+    );
     await p.locator("#demo select").first().waitFor();
     await p.evaluate(() => document.fonts.ready);
     assert.equal(await p.locator("[name=full_name]").count(), 0);
+    await click(".hero .actions a");
+    assert.equal(new URL(p.url()).hash, "#waitlist");
+    await click('#waitlist a[href="/privacy"]');
+    await click('a[href="/#waitlist"]');
+    await p.locator("#demo select").first().waitFor();
     console.log(
       "Initial encoded page and assets (bytes)",
       await p.evaluate(() =>
@@ -40,6 +55,15 @@ const { chromium } = require("playwright"),
       await p.setViewportSize({ width, height: width > 900 ? 930 : 844 });
       await p.evaluate(() => window.scrollTo(0, 0));
       await p.waitForTimeout(180);
+      const art = await p.locator(".hero .illustration .network").boundingBox();
+      const title = await p.locator(".hero h1").boundingBox();
+      const signup = await p.locator("#waitlist").boundingBox();
+      assert(art.y < 844, width + " illustration below first screen");
+      assert(
+        signup.y >= art.y + art.height &&
+          (width <= 740 ? title.y < art.y : art.x > title.x),
+        width + " hero placement",
+      );
       assert(
         await p.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -64,7 +88,10 @@ const { chromium } = require("playwright"),
       await click(".choices button");
       await p.locator(".chat [role=status]").waitFor();
       await card.getByText("Join the waitlist").click();
-      assert(await p.locator(".interests input").nth(i).isChecked());
+      assert.equal(
+        await p.locator("[name=use_case]").inputValue(),
+        require("./app/choices.json").names[i],
+      );
     }
     for (const btn of await p.locator(".industry").all()) {
       await btn.click();
@@ -80,16 +107,10 @@ const { chromium } = require("playwright"),
     }
     await click(".square");
     await click(".square");
-    await p.route("**/api/waitlist", (route) => route.abort());
-    await p.locator("[name=full_name]").fill("Browser Test");
-    await p.locator("[name=business_name]").fill("Example");
-    await p.locator("[name=email]").fill("test@example.invalid");
-    await p.locator("[name=phone]").fill("123");
-    await p.locator("[name=business_category]").selectOption("Retail");
-    await p.locator("[name=consent]").check();
+    await p.locator("[name=email]").fill("test@invalid");
     await click("#waitlist form button");
-    await p.getByText(/Enter a valid WhatsApp/).waitFor();
-    await p.locator("[name=phone]").fill("9876543210");
+    await p.getByText(/Enter a valid email/).waitFor();
+    await p.locator("[name=email]").fill("test@example.invalid");
     let calls = 0;
     let nonce;
     await p.route("**/api/waitlist", async (route) => {
@@ -97,7 +118,8 @@ const { chromium } = require("playwright"),
       assert.match(data.nonce, /^[a-f0-9-]{36}$/);
       nonce ??= data.nonce;
       assert.equal(data.nonce, nonce);
-      assert.equal(data.interested_automations.length, 9);
+      assert.equal(data.use_case, require("./app/choices.json").names[8]);
+      assert.equal(data.utm_source, "campaign");
       assert.equal(data.ref, "533b5236-180e-4474-b577-e71516194138");
       if (++calls === 1) {
         await new Promise((resolve) => setTimeout(resolve, 4500));
@@ -116,15 +138,94 @@ const { chromium } = require("playwright"),
     await click("#waitlist form button");
     await p.getByText(/may be waking up/).waitFor();
     await p.getByText(/Database temporarily unavailable/).waitFor();
-    assert.equal(await p.locator("[name=phone]").inputValue(), "9876543210");
+    assert.equal(
+      await p.locator("[name=email]").inputValue(),
+      "test@example.invalid",
+    );
     await click("#waitlist form button");
-    await p.getByText(/issue a new number/).waitFor();
+    await p.getByText(/your place is safe/).waitFor();
     await click("#waitlist form button");
     await p.getByText(/queue number is #13/).waitFor();
     assert.match(await p.locator("input[readonly]").inputValue(), /\?ref=/);
+    await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await p.getByText("Copy link", { exact: true }).click();
+    await p.getByText("Link copied.").waitFor();
+    let redeemed = 0;
+    await p.route("**/api/invite/redeem", (route) => {
+      redeemed++;
+      return route.fulfill({ json: { ok: true } });
+    });
+    await p.goto(url + "/invite/" + "a".repeat(43));
+    assert.equal(redeemed, 0);
+    await click("main button");
+    await p.waitForURL("**/onboarding");
+    assert.equal(redeemed, 1);
+    for (const event of [
+      "waitlist_view",
+      "waitlist_submit_error",
+      "waitlist_submit_success",
+      "referral_link_copied",
+      "invite_redeemed",
+    ])
+      assert((await p.evaluate(() => sessionStorage.events)).includes(event));
     await p.goto(url + "/admin");
     await p.locator("[name=password]").waitFor();
     assert.equal(await p.locator(".metrics").count(), 0);
+
+    const row = {
+      id: crypto.randomUUID(),
+      email: "owner@example.invalid",
+      status: "pending",
+      crm_status: "Waiting",
+      referrals: 2,
+      use_case: "Email Automation",
+      queue_number: 1,
+    };
+    await p.route("**/api/admin/**", (route) => {
+      const req = route.request(),
+        body = req.postDataJSON();
+      if (req.url().endsWith("/invite")) {
+        assert.deepEqual(body.ids, [row.id]);
+        row.status = "invited";
+        return route.fulfill({
+          json: {
+            links: [
+              { email: row.email, url: url + "/invite/" + "b".repeat(43) },
+            ],
+          },
+        });
+      }
+      return route.fulfill({
+        json: {
+          total: 1,
+          today: 1,
+          week: 1,
+          referrals: 2,
+          groups: [],
+          rows: [row],
+          matched: 1,
+        },
+      });
+    });
+    await p.locator("[name=email]").fill("admin@example.invalid");
+    await p.locator("[name=password]").fill("mock");
+    await click("form button");
+    await p.locator("[name=status]").selectOption("pending");
+    await p.locator("[name=referral_count]").fill("2");
+    await p.getByText("Apply filters").click();
+    await p.getByRole("checkbox").check();
+    p.once("dialog", (d) => d.accept());
+    await p.getByText("Invite selected (1)").click();
+    await p.getByText("Private invitations").waitFor();
+    assert.match(await p.locator("input[readonly]").inputValue(), /invite\//);
+    await p.getByText("Dismiss links").click();
+    await p.getByText("Reissue").waitFor();
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      "admin overflow",
+    );
     assert.deepEqual(errors, []);
     console.log(
       "9 previews and joins, 7 industries, registration UI (mocked), sharing and admin gate pass",

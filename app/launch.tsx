@@ -9,7 +9,6 @@ import {
   Sun,
   Plus,
   Play,
-  Check,
   RotateCcw,
   Clock3,
   MessagesSquare,
@@ -18,11 +17,9 @@ import {
 import { Logo, Network, Icon } from "./art";
 import choices from "./choices.json";
 const { names } = choices;
-import dynamic from "next/dynamic";
+import Waitlist from "./waitlist";
+import { track } from "./analytics";
 import "./launch.css";
-const Waitlist = dynamic(() => import("./waitlist"), {
-  loading: () => <p>Loading form…</p>,
-});
 const examples = [
   [
     "Answer everyday questions while you’re busy.",
@@ -108,12 +105,6 @@ const inputs = [
   "Weekly post · Prepare a draft",
   "Restock request · Two items left",
 ];
-export function track(event: string, category?: number) {
-  // Local event hook only. No analytics provider or persistent identifier.
-  window.dispatchEvent(
-    new CustomEvent("relay:analytics", { detail: { event, category } }),
-  );
-}
 function Demo({
   index,
   choose,
@@ -265,7 +256,6 @@ export default function Launch({
   previewOnly: boolean;
 }) {
   const [dark, theme] = useState(false),
-    [showForm, loadForm] = useState(false),
     [menu, toggle] = useState(false),
     [index, select] = useState(5),
     [revision, restart] = useState(0),
@@ -273,28 +263,17 @@ export default function Launch({
     [legal, show] = useState(""),
     dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    theme(localStorage.relayTheme === "dark");
+    try {
+      theme(localStorage.relayTheme === "dark");
+    } catch {
+      /* browser storage disabled */
+    }
     track("visit");
-    // Keep international phone metadata off the initial landing page.
-    const form = document.getElementById("waitlist")!;
-    const observer =
-      typeof IntersectionObserver === "undefined"
-        ? null
-        : new IntersectionObserver(
-            (entries) => {
-              if (entries.some((entry) => entry.isIntersecting)) {
-                loadForm(true);
-                observer?.disconnect();
-              }
-            },
-            { rootMargin: "700px" },
-          );
-    if (observer) observer.observe(form);
-    else loadForm(true);
+    const focus = new URLSearchParams(location.search).get("preview");
+    if (focus && names.includes(focus)) select(names.indexOf(focus));
     if ("serviceWorker" in navigator)
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     const redirect = () => {
-      if (location.hash === "#waitlist") loadForm(true);
       if (
         /^#(start|dashboard|signin|edit|mine|retry|billing|checkout|payment)/.test(
           location.hash,
@@ -305,7 +284,6 @@ export default function Launch({
     redirect();
     addEventListener("hashchange", redirect);
     return () => {
-      observer?.disconnect();
       removeEventListener("hashchange", redirect);
     };
   }, []);
@@ -320,7 +298,7 @@ export default function Launch({
     document.getElementById("demo")?.scrollIntoView();
   }
   function join(i: number) {
-    set((old) => (old.includes(i) ? old : [...old, i]));
+    set([i]);
     location.hash = "waitlist";
     document.getElementById("waitlist")?.scrollIntoView();
   }
@@ -349,7 +327,11 @@ export default function Launch({
               aria-label="Toggle theme"
               onClick={() => {
                 theme(!dark);
-                localStorage.relayTheme = dark ? "light" : "dark";
+                try {
+                  localStorage.relayTheme = dark ? "light" : "dark";
+                } catch {
+                  /* session only */
+                }
               }}
             >
               {dark ? <Sun size={19} /> : <Moon size={19} />}
@@ -411,6 +393,27 @@ export default function Launch({
               <Play size={14} fill="currentColor" />
               Try the interactive preview
             </a>
+          </div>
+        </section>
+        <section className="wrap split" id="waitlist">
+          <div>
+            <h2>Join the waitlist</h2>
+            <p>
+              We’ll invite small teams in batches as each automation is ready.
+              No launch date is set.
+            </p>
+          </div>
+          <div>
+            {previewOnly ? (
+              <div className="panel">
+                <h2>Registration is closed</h2>
+                <a className="line" href="#demo">
+                  Try the demo
+                </a>
+              </div>
+            ) : (
+              <Waitlist selected={selected} set={set} track={track} />
+            )}
           </div>
         </section>
         <div className="band" id="demo">
@@ -553,7 +556,7 @@ export default function Launch({
                 ],
                 [
                   "What happens to my information?",
-                  "We store your details for early access. Promotional updates are optional.",
+                  "We store your details for early access. We use your email for access invitations and setup instructions.",
                 ],
               ].map(([q, a]) => (
                 <details key={q}>
@@ -567,25 +570,14 @@ export default function Launch({
             </div>
           </section>
         </div>
-        <section className="wrap blockspace" id="waitlist">
-          {previewOnly ? (
-            <div className="panel">
-              <h2>Early access opens soon</h2>
-              <p>
-                Registration is currently closed. You can still try all nine
-                previews without sharing any details.
-              </p>
-              <a className="line" href="#automations">
-                Explore automations →
-              </a>
-            </div>
-          ) : showForm ? (
-            <Waitlist selected={selected} set={set} track={track} />
-          ) : (
-            <button className="btn" onClick={() => loadForm(true)}>
-              Join the waitlist
-            </button>
-          )}
+        <section className="wrap blockspace">
+          <div>
+            <h2>Which task would you hand off first?</h2>
+            <p>Explore nine examples or join the early access list.</p>
+            <a className="btn" href="#waitlist">
+              Back to early access
+            </a>
+          </div>
         </section>
       </main>
       <footer className="wrap row">
@@ -626,8 +618,10 @@ export default function Launch({
               infrastructure and stored in Supabase. Referral codes link
               registrations without sharing contact details. We keep the
               information while managing early access or until deletion is
-              requested, subject to legal obligations. Theme preferences are
-              stored locally. We do not use third-party tracking.
+              requested, subject to legal obligations. Campaign tags and
+              referral sources are saved for this visit. A random receipt key
+              and theme preferences are stored locally. We do not use
+              third-party tracking.
             </p>
             {email && (
               <p>

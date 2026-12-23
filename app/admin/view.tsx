@@ -1,7 +1,14 @@
 "use client";
 import { useState } from "react";
 import choices from "../choices.json";
-const { statuses } = choices;
+const { statuses, names, lifecycle } = choices;
+const empty = {
+  term: "",
+  stage: "",
+  status: "",
+  use_case: "",
+  referral_count: 0,
+};
 import "./admin.css";
 type Row = Record<string, string>;
 type Stats = {
@@ -14,12 +21,33 @@ type Stats = {
   rows: Row[];
 };
 export default function Admin() {
+  const [ids, choose] = useState<string[]>([]),
+    [links, show] = useState<{ url: string; email: string }[]>([]);
+  async function invite(selected: string[], reissue = false) {
+    if (
+      !confirm(
+        reissue
+          ? "Replace the old link? It will stop working."
+          : "Create " +
+              selected.length +
+              " invitation links for manual delivery?",
+      )
+    )
+      return;
+    const result = await (
+      await post("invite", { ids: selected, reissue })
+    ).json();
+    show(result.links);
+    await report(page);
+    if (result.links.length !== selected.length)
+      warn("Some registrations were no longer eligible. Check their status.");
+  }
   const [data, set] = useState<Stats>(),
     [row, see] = useState<Row>(),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [page, go] = useState(0),
-    [filter, change] = useState({ term: "", stage: "" });
+    [filter, change] = useState(empty);
   async function run(fn: () => Promise<void>) {
     warn("");
     wait(true);
@@ -39,6 +67,8 @@ export default function Admin() {
     });
     if (!r.ok) {
       if ([401, 403].includes(r.status)) {
+        show([]);
+        choose([]);
         set(undefined);
         see(undefined);
       }
@@ -48,6 +78,7 @@ export default function Admin() {
   }
   async function report(p = 0, f = filter) {
     const result = await (await post("report", { ...f, page: p })).json();
+    choose([]);
     set(result);
     change(f);
     go(p);
@@ -61,6 +92,7 @@ export default function Admin() {
       <fieldset disabled={busy}>
         {!data ? (
           <form
+            method="post"
             className="narrow panel"
             onSubmit={(e) => {
               e.preventDefault();
@@ -99,9 +131,11 @@ export default function Admin() {
                 className="btn outline"
                 onClick={() =>
                   run(async () => {
+                    show([]);
+                    choose([]);
                     set(undefined);
                     see(undefined);
-                    change({ term: "", stage: "" });
+                    change(empty);
                     await post("logout");
                   })
                 }
@@ -150,6 +184,7 @@ export default function Admin() {
               ))}
             </div>
             <form
+              method="post"
               className="row panel"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -158,6 +193,9 @@ export default function Admin() {
                   report(0, {
                     term: String(f.get("term")),
                     stage: String(f.get("stage")),
+                    status: String(f.get("status")),
+                    use_case: String(f.get("use_case")),
+                    referral_count: Number(f.get("referral_count")),
                   }),
                 );
               }}
@@ -169,12 +207,34 @@ export default function Admin() {
                 placeholder="Name, email, phone, category or city"
               />
               <select name="stage" aria-label="Filter status">
-                <option value="">All statuses</option>
+                <option value="">All CRM stages</option>
                 {statuses.map((x) => (
                   <option key={x}>{x}</option>
                 ))}
               </select>
-              <button className="btn">Search</button>
+              <select name="status" aria-label="Access status">
+                <option value="">All access statuses</option>
+                {lifecycle.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+              <select name="use_case" aria-label="Use case">
+                <option value="">All use cases</option>
+                {names.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+              <label>
+                Minimum referrals
+                <input
+                  type="number"
+                  name="referral_count"
+                  min="0"
+                  max="2147483647"
+                  defaultValue="0"
+                />
+              </label>
+              <button className="btn">Apply filters</button>
               <button
                 className="btn outline"
                 type="button"
@@ -195,11 +255,12 @@ export default function Admin() {
                   })
                 }
               >
-                Export CSV
+                Export applied results (CSV)
               </button>
             </form>
             {row && (
               <form
+                method="post"
                 className="panel"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -214,13 +275,15 @@ export default function Admin() {
                 key={row.id}
               >
                 <div className="row">
-                  <h3>{row.business_name}</h3>
+                  <h3>{row.business_name || row.email}</h3>
                   <button type="button" onClick={() => see(undefined)}>
                     Close ×
                   </button>
                 </div>
                 {Object.entries(row)
-                  .filter(([k]) => !["status", "internal_notes"].includes(k))
+                  .filter(
+                    ([k]) => !["crm_status", "internal_notes"].includes(k),
+                  )
                   .map(([k, v]) => (
                     <div key={k} className="row entry">
                       <b>{k.replaceAll("_", " ")}</b>
@@ -228,8 +291,8 @@ export default function Admin() {
                     </div>
                   ))}
                 <label>
-                  Status
-                  <select name="status" defaultValue={row.status}>
+                  CRM stage
+                  <select name="status" defaultValue={row.crm_status}>
                     {statuses.map((x) => (
                       <option key={x}>{x}</option>
                     ))}
@@ -247,22 +310,78 @@ export default function Admin() {
               </form>
             )}
             <h3>{data.matched} matching registrations</h3>
+            <button
+              className="btn"
+              disabled={!ids.length || links.length > 0}
+              onClick={() => run(() => invite(ids))}
+            >
+              Invite selected ({ids.length})
+            </button>
+            {links.length > 0 && (
+              <div className="panel" role="status">
+                <h3>Private invitations</h3>
+                <p>
+                  No emails sent. Share each link privately with the named
+                  recipient within seven days. These links are shown once.
+                </p>
+                {links.map((link) => (
+                  <label key={link.email}>
+                    {link.email}
+                    <input
+                      readOnly
+                      value={link.url}
+                      onFocus={(e) => e.target.select()}
+                    />
+                  </label>
+                ))}
+                <button className="btn outline" onClick={() => show([])}>
+                  Dismiss links
+                </button>
+              </div>
+            )}
             {data.rows.map((r) => (
-              <button
-                key={r.id}
-                className="row entry w-full"
-                onClick={() => {
-                  see(r);
-                  window.scrollTo(0, 0);
-                }}
-              >
-                <b>
-                  #{r.queue_number} · {r.business_name}
-                </b>
-                {r.full_name}
-                <span>{r.referrals} referrals</span>
-                {r.status} →
-              </button>
+              <div key={r.id} className="batch-row">
+                {r.crm_status !== "Archived" &&
+                  (["pending", "confirmed"].includes(r.status) ? (
+                    <input
+                      aria-label={"Invite " + r.email}
+                      type="checkbox"
+                      checked={ids.includes(r.id)}
+                      onChange={(e) =>
+                        choose(
+                          e.target.checked
+                            ? [...ids, r.id]
+                            : ids.filter((x) => x !== r.id),
+                        )
+                      }
+                    />
+                  ) : (
+                    r.status === "invited" && (
+                      <button
+                        disabled={links.length > 0}
+                        className="line"
+                        onClick={() => run(() => invite([r.id], true))}
+                      >
+                        Reissue
+                      </button>
+                    )
+                  ))}
+                <button
+                  key={r.id}
+                  className="row entry w-full"
+                  onClick={() => {
+                    see(r);
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  <b>
+                    #{r.queue_number} · {r.business_name || r.email}
+                  </b>
+                  {r.use_case || r.full_name}
+                  <span>{r.referrals} referrals</span>
+                  {r.crm_status} · {r.status} →
+                </button>
+              </div>
             ))}
             <div className="actions">
               <button

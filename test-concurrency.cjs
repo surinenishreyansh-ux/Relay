@@ -56,7 +56,8 @@ const query = ["-AtqX", "-v", "ON_ERROR_STOP=1"];
       query,
       "create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);" +
         fs.readFileSync("migrations/002_waitlist.sql", "utf8") +
-        fs.readFileSync("migrations/003_waitlist_retry.sql", "utf8"),
+        fs.readFileSync("migrations/003_waitlist_retry.sql", "utf8") +
+        fs.readFileSync("migrations/004_batch_onboarding.sql", "utf8"),
     );
     const insert = async (i) => {
       const details = {
@@ -118,6 +119,52 @@ const query = ["-AtqX", "-v", "ON_ERROR_STOP=1"];
     assert.ok(receipts.every((x) => x.number === 8));
     assert.deepEqual(await attempt({ ...b, nonce: crypto.randomUUID() }), {});
     assert.deepEqual(await attempt({ ...b, business_name: "Changed" }), {});
+    const db = (sql) =>
+      run("psql", query, "set role service_role;" + sql).trim();
+    const a = {
+      email: "Owner@example.invalid",
+      nonce: crypto.randomUUID(),
+      utm_source: "demo",
+      use_case: "Email Automation",
+    };
+    const first = await attempt(a);
+    assert.match(first.code, /^[a-zA-Z0-9_-]{22}$/);
+    await attempt({ email: "child@example.invalid", ref: first.code });
+    const retry = await attempt({
+      ...a,
+      email: "owner@example.invalid",
+      use_case: null,
+      utm_source: "changed",
+    });
+    assert.equal(retry.code, first.code);
+    assert.equal(retry.referrals, 1);
+    assert.deepEqual(await attempt({ ...a, nonce: crypto.randomUUID() }), {});
+    const report = JSON.parse(
+      db("select relay_report('','','0',20,'pending','Email Automation',1)"),
+    );
+    assert.equal(report.matched, 1);
+    const row = report.rows[0];
+    assert.equal(row.utm_source, "demo");
+    assert.ok(!("receipt_hash" in row || "invite_token" in row));
+    const digest = "a".repeat(64);
+    const issue =
+      "select email from relay_invite('" +
+      JSON.stringify([{ id: row.id, digest }]) +
+      "',false)";
+    assert.equal(db(issue), "owner@example.invalid");
+    assert.equal(db(issue), "");
+    const redeem = "select relay_redeem('" + digest + "')";
+    assert.equal(db(redeem), "t");
+    assert.equal(db(redeem), "f");
+    assert.equal(
+      db(
+        "select status from waitlist where invite_token is null and activated_at is not null",
+      ),
+      "activated",
+    );
+    console.log(
+      "Attribution, signup recovery, filters, batch issue and single use passed",
+    );
     console.log(
       "Concurrent retries share a receipt. Different tab or changed details receive none.",
     );

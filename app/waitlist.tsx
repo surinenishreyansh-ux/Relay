@@ -1,14 +1,31 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import choices from "./choices.json";
-const { names, categories } = choices;
+const { names } = choices;
 import { ArrowRight, Check, Copy, Share2 } from "lucide-react";
-import {
-  parsePhoneNumberFromString,
-  getCountries,
-  getCountryCallingCode,
-} from "libphonenumber-js/max";
-const countries = getCountries().sort();
-type Receipt = { number: number; code: string; interests: number[] };
+type Receipt = {
+  number: number;
+  code: string;
+  referrals: number;
+  use_case?: string;
+};
+const params = ["ref", "utm_source", "utm_medium", "utm_campaign"];
+function attribution() {
+  const q = new URLSearchParams(location.search);
+  const data: Record<string, string> = {};
+  for (const k of params) {
+    const value = q
+      .get(k)
+      ?.replace(/\p{Cc}/gu, "")
+      .slice(0, 100);
+    try {
+      if (value) sessionStorage.setItem("relay-" + k, value);
+      data[k] = value || sessionStorage.getItem("relay-" + k) || "";
+    } catch {
+      data[k] = value || "";
+    }
+  }
+  return data;
+}
 export default function Waitlist({
   selected,
   set,
@@ -25,6 +42,16 @@ export default function Waitlist({
     [note, say] = useState(""),
     nonce = useRef(""),
     started = useRef(false);
+  const source = useRef<Record<string, string>>({});
+  const [review, setReview] = useState(false);
+  useEffect(() => {
+    source.current = attribution();
+    track("waitlist_view");
+  }, [track]);
+  function fail(message: string) {
+    track("waitlist_submit_error");
+    warn(message);
+  }
   async function register(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -32,25 +59,12 @@ export default function Waitlist({
       string,
       string
     >;
-    if (!selected.length) return warn("Choose at least one automation.");
-    const raw = data.phone.replace(/[\s()-]/g, "");
-    const phone =
-      /^\+?\d+$/.test(raw) &&
-      parsePhoneNumberFromString(raw, data.country as any);
+    setReview(false);
     if (
-      !phone ||
-      !phone.isValid() ||
-      phone.countryCallingCode !== getCountryCallingCode(data.country as any) ||
-      (phone.countryCallingCode === "91" &&
-        !/^\+91[6-9]\d{9}$/.test(phone.number))
-    )
-      return warn("Enter a valid WhatsApp number for your calling code.");
-    if (
-      !data.full_name.trim() ||
-      !data.business_name.trim() ||
+      !e.currentTarget.checkValidity() ||
       !/^\S+@[^@\s]+\.\S+$/.test(data.email.trim())
     )
-      return warn("Check your name, business and email.");
+      return fail("Enter a valid email address.");
     wait(true);
     const timer = window.setTimeout(() => setSlow(true), 4000);
     warn("");
@@ -58,9 +72,9 @@ export default function Waitlist({
       if (!nonce.current) {
         nonce.current = crypto.randomUUID();
         try {
-          const saved = sessionStorage.getItem("relay-retry");
+          const saved = localStorage.getItem("relay-retry");
           if (saved && /^[a-f0-9-]{36}$/.test(saved)) nonce.current = saved;
-          sessionStorage.setItem("relay-retry", nonce.current);
+          localStorage.setItem("relay-retry", nonce.current);
         } catch {
           // Private browsing may restrict storage. Retain the in-memory nonce.
         }
@@ -72,25 +86,33 @@ export default function Waitlist({
         body: JSON.stringify({
           ...data,
           nonce: nonce.current,
-          phone_number: phone.number,
-          interested_automations: selected.map((i) => names[i]),
-          consent_accepted: data.consent === "on",
-          marketing_consent: data.marketing === "on",
-          ref: new URLSearchParams(location.search).get("ref"),
+          ...source.current,
+          consent_accepted: true,
         }),
       });
       if (!r.headers.get("content-type")?.includes("application/json"))
         throw Error();
       const x = await r.json();
       if (!r.ok)
-        return warn(x.error || "Unable to confirm your request. Try again.");
-      if (x.review)
-        return warn(
-          "We couldn’t issue a new number. Check your details. If you’ve already joined, keep your original confirmation.",
-        );
+        return fail(x.error || "Unable to confirm your request. Try again.");
+      if (x.review) {
+        setReview(true);
+        return;
+      }
       if (!Number.isSafeInteger(x.number) || x.number < 1 || !x.code)
         throw Error();
-      done({ ...x, interests: selected });
+      done(x);
+      track("waitlist_submit_success");
+      try {
+        const u = new URL(location.href);
+        for (const key of params) {
+          sessionStorage.removeItem("relay-" + key);
+          u.searchParams.delete(key);
+        }
+        history.replaceState(history.state, "", u);
+      } catch {
+        /* storage unavailable */
+      }
       if (!x.recovered) {
         track("registration");
         if (x.referred) track("referral");
@@ -99,7 +121,7 @@ export default function Waitlist({
         document.getElementById("waitlist")?.scrollIntoView(),
       );
     } catch {
-      warn(
+      fail(
         "We couldn’t confirm registration. Check your connection and retry in this tab with the same details to recover your number.",
       );
     } finally {
@@ -119,12 +141,13 @@ export default function Waitlist({
         <p>
           Save this number for your records. This screen is your confirmation.
         </p>
-        {receipt.interests.map((i) => (
-          <div key={i} className="line">
+        {receipt.use_case && (
+          <div className="line">
             <Check size={17} />
-            {names[i]}
+            {receipt.use_case}
           </div>
-        ))}
+        )}
+        <b>{receipt.referrals ?? 0} successful referrals</b>
         <p>
           Invite another business owner. Sharing won’t change your queue number.
         </p>
@@ -143,6 +166,7 @@ export default function Waitlist({
                   await navigator.share({ title: "Relay", url: link });
                 else {
                   await navigator.clipboard.writeText(link);
+                  track("referral_link_copied");
                   say("Link copied.");
                 }
               } catch {
@@ -158,6 +182,7 @@ export default function Waitlist({
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(link);
+                track("referral_link_copied");
                 say("Link copied.");
               } catch {
                 say("Select the link above to copy it.");
@@ -185,157 +210,77 @@ export default function Waitlist({
       </div>
     );
   }
+
   return (
-    <div className="split">
-      <div>
-        <div className="eyebrow">Early access</div>
-        <h2>Join the waitlist</h2>
-        <p>
-          Tell us what you’d like to automate. Your registration number will
-          appear here once your details are saved.
-        </p>
-        <div className="line">
-          <Check size={17} />
-          No account or payment required
-        </div>
-      </div>
-      <form
-        onSubmit={register}
-        onFocus={() => {
-          if (!started.current) {
-            track("form_start");
-            started.current = true;
-          }
-        }}
-      >
-        <fieldset disabled={busy}>
-          <div className="pair">
-            <label>
-              Full name
-              <input
-                autoComplete="name"
-                required
-                name="full_name"
-                maxLength={100}
-              />
-            </label>
-            <label>
-              Business name
-              <input
-                required
-                autoComplete="organization"
-                name="business_name"
-                maxLength={150}
-              />
-            </label>
-          </div>
-          <label>
-            Email address
-            <input
-              autoComplete="email"
-              type="email"
-              maxLength={254}
-              name="email"
-              required
-            />
-          </label>
-          <div className="phone">
-            <label>
-              Country
-              <select name="country" defaultValue="IN">
-                {countries.map((c) => (
-                  <option key={c} value={c}>
-                    {c} +{getCountryCallingCode(c)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              WhatsApp number
-              <input
-                type="tel"
-                autoComplete="tel-national"
-                name="phone"
-                required
-                maxLength={25}
-              />
-            </label>
-          </div>
-          <label>
-            Business category
-            <select name="business_category" required defaultValue="">
-              <option value="" disabled>
-                Select a category
-              </option>
-              {categories.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
-          <fieldset>
-            <legend>Interested automations · Choose one or more</legend>
-            <div className="interests">
-              {names.map((x, i) => (
-                <label key={x} className="tick">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(i)}
-                    onChange={(e) =>
-                      set(
-                        e.target.checked
-                          ? [...selected, i]
-                          : selected.filter((j) => j !== i),
-                      )
-                    }
-                  />
-                  {x.replace(" Automation", "")}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <details>
-            <summary>Additional details (optional)</summary>
-            {[
-              ["city", "City"],
-              ["preferred_language", "Preferred language"],
-              ["business_challenge", "Biggest business challenge"],
-              ["current_tools", "Current automation tools"],
-              ["additional_requirements", "Additional requirements"],
-            ].map(([k, x], i) => (
-              <label key={k}>
-                {x}
-                <input name={k} maxLength={i < 2 ? 100 : 700} />
-              </label>
-            ))}
-          </details>
+    <form
+      method="post"
+      className="panel"
+      noValidate
+      onSubmit={register}
+      onFocus={() => {
+        if (!started.current) {
+          started.current = true;
+          track("form_start");
+        }
+      }}
+    >
+      <fieldset disabled={busy}>
+        <label>
+          Email address
           <input
-            className="trap"
-            name="website"
-            autoComplete="off"
-            tabIndex={-1}
-            aria-hidden="true"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            maxLength={254}
+            aria-describedby="join-message"
+            onChange={() => {
+              warn("");
+              setReview(false);
+            }}
           />
-          <label className="tick">
-            <input required name="consent" type="checkbox" />I agree to Relay
-            storing my registration details and contacting me about early access
-            by email or WhatsApp.
-          </label>
-          <label className="tick">
-            <input type="checkbox" name="marketing" />
-            Send me promotional updates (optional).
-          </label>
+        </label>
+        <label>
+          What would you automate first? (optional)
+          <select
+            name="use_case"
+            value={names[selected[0]] ?? ""}
+            onChange={(e) =>
+              set(e.target.value ? [names.indexOf(e.target.value)] : [])
+            }
+          >
+            <option value="">Still deciding</option>
+            {names.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <label className="trap" aria-hidden="true">
+          Website
+          <input name="website" tabIndex={-1} autoComplete="off" />
+        </label>
+        <button className="btn w-full" type="submit">
+          {busy ? "Joining…" : "Join the waitlist"}
+          <ArrowRight size={18} />
+        </button>
+        <div id="join-message" aria-live="polite">
           {error && <p role="alert">{error}</p>}
-          {slow && (
-            <p role="status">
-              Relay may be waking up. Keep this page open while we confirm your
-              registration.
+          {review && (
+            <p>
+              Thanks for your request. If you’ve joined before, your place is
+              safe. Use your original browser to see your referral link.
             </p>
           )}
-          <button className="btn" disabled={busy}>
-            {busy ? "Joining…" : "Join the waitlist"} <ArrowRight size={18} />
-          </button>
-        </fieldset>
-      </form>
-    </div>
+          {slow && <p>Relay may be waking up. Please keep this tab open.</p>}
+        </div>
+        <small>
+          By joining, you agree to receive early access invitations and setup
+          emails only.{" "}
+          <a className="underline" href="/privacy">
+            Privacy policy
+          </a>
+        </small>
+      </fieldset>
+    </form>
   );
 }
